@@ -17,6 +17,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -32,12 +33,13 @@ import org.json.JSONObject;
  * After login the session key is handed to the bot, which then auto-trades.
  */
 public class QxLoginActivity extends Activity {
-    static final String LOGIN = "https://quotex.com/en/sign-in";
+    static final String LOGIN = QxJs.SIGN_IN;
     static final int GOLD = 0xFFD9AD55, BG = 0xFF060A12, CARD = 0xFF101A2A;
     WebView web;
     FrameLayout root;
     LinearLayout form;
     EditText em, pw;
+    CheckBox keep;
     TextView st;
     boolean done = false, filled = false;
     String mail = "", pass = "";
@@ -100,6 +102,16 @@ public class QxLoginActivity extends Activity {
         pw = input("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         form.addView(em, field(dp(26)));
         form.addView(pw, field(dp(10)));
+        keep = new CheckBox(this);
+        keep.setText("Remember on this phone & re-login automatically");
+        keep.setTextColor(0xFFB8C2D3);
+        keep.setTextSize(12.5f);
+        keep.setChecked(true);
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT);
+        kp.topMargin = dp(10);
+        form.addView(keep, kp);
+        String[] sc = Store.cred(this);
+        if (sc != null) { em.setText(sc[0]); pw.setText(sc[1]); }
 
         Button go = new Button(this);
         go.setText("🔐  LOG IN");
@@ -115,7 +127,7 @@ public class QxLoginActivity extends Activity {
         bp.topMargin = dp(18);
         form.addView(go, bp);
 
-        st = text("Your login happens on your own phone and internet. Your password is sent only to Quotex — never to our server.", 11.5f, 0xFF66758C, false, dp(16));
+        st = text("Your login happens on your own phone and internet. Your password is saved encrypted on this phone only and sent only to Quotex — never to our server.", 11.5f, 0xFF66758C, false, dp(16));
         form.addView(st);
         return form;
     }
@@ -133,22 +145,12 @@ public class QxLoginActivity extends Activity {
 
     void fill() {
         filled = true;
-        String js = "(function(m,p,n){function go(){var e=document.querySelector('input[name=email],input[type=email]'),"
-                + "w=document.querySelector('input[name=password],input[type=password]');"
-                + "if(!e||!w){if(n-->0)return setTimeout(go,700);return}"
-                + "var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;"
-                + "[[e,m],[w,p]].forEach(function(x){x[0].focus();set.call(x[0],x[1]);x[0].dispatchEvent(new Event('input',{bubbles:true}));x[0].dispatchEvent(new Event('change',{bubbles:true}))});"
-                + "setTimeout(function(){var f=w.form,b=f&&f.querySelector('button[type=submit],button:not([type=button])');if(b)b.click();else if(f)f.requestSubmit?f.requestSubmit():f.submit()},400)}go()})("
-                + JSONObject.quote(mail) + "," + JSONObject.quote(pass) + ",15)";
-        web.evaluateJavascript(js, null);
+        web.evaluateJavascript(QxJs.fill(mail, pass), null);
     }
 
     void grab() {
         if (done) return;
-        web.evaluateJavascript("(function(){var t='';try{t=(window.settings&&window.settings.token)||''}catch(e){}"
-                + "if(t){SRQX.token(t);return}"
-                + "fetch('/api/v1/cabinets/digest',{credentials:'include'}).then(function(r){return r.json()})"
-                + ".then(function(d){SRQX.token((d&&d.data&&d.data.token)||'')}).catch(function(){SRQX.token('')})})()", null);
+        web.evaluateJavascript(QxJs.grab("SRQX"), null);
     }
 
     class Js {
@@ -161,6 +163,7 @@ public class QxLoginActivity extends Activity {
                     return;
                 }
                 done = true;
+                if (keep != null && keep.isChecked()) { Store.saveCred(QxLoginActivity.this, mail, pass); Store.setAuto(QxLoginActivity.this, true); }
                 pass = "";
                 Intent i = new Intent();
                 i.putExtra("t", t);
