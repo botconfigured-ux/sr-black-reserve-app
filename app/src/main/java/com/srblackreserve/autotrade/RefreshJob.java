@@ -70,7 +70,11 @@ public class RefreshJob extends JobService {
         web = new WebView(getApplicationContext());
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", "").replace("Version/4.0 ", ""));
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, java.util.Collections.emptySet());
+        } catch (Throwable ignored) { }
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Js(), "SRBG");
         web.setWebViewClient(new WebViewClient() {
@@ -85,7 +89,7 @@ public class RefreshJob extends JobService {
                 }
             }
         });
-        web.loadUrl(QxJs.TRADE);
+        web.loadUrl("https://" + Store.host(this) + "/en/trade");
         ui.postDelayed(() -> { if (!done) ask(); }, 75000);          // code / captcha / slow network → the user finishes it
     }
 

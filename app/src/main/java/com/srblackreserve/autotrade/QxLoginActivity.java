@@ -41,7 +41,12 @@ public class QxLoginActivity extends Activity {
     EditText em, pw;
     CheckBox keep;
     TextView st;
-    boolean done = false, filled = false;
+    boolean done = false, filled = false, loaded = false;
+    LinearLayout pane;
+    TextView url;
+    android.widget.ProgressBar bar;
+    int hi = 0, gen = 0;
+    final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     String mail = "", pass = "";
 
     @Override
@@ -54,22 +59,67 @@ public class QxLoginActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
+        s.setDatabaseEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setUserAgentString(s.getUserAgentString().replace("; wv", "").replace("Version/4.0 ", ""));
+        try {                                                       // don't announce the app's package in every request (some sites then show a blank page)
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, java.util.Collections.emptySet());
+        } catch (Throwable ignored) { }
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
+        web.setBackgroundColor(Color.WHITE);
         web.addJavascriptInterface(new Js(), "SRQX");
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView v, int p) { bar.setProgress(p); bar.setVisibility(p < 100 ? View.VISIBLE : View.GONE); }
+        });
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { loaded = false; status("⏳ " + host(url)); }
+
             @Override
             public void onPageFinished(WebView v, String url) {
                 if (url == null) return;
+                loaded = true; status("🌐 " + host(url) + (url.contains("sign-in") ? " · sign in" : ""));
                 if (url.contains("/trade") || url.contains("/demo-trade")) { grab(); return; }
                 if (url.contains("sign-in") && !filled && mail.length() > 0) fill();
             }
+
+            @Override
+            public void onReceivedError(WebView v, android.webkit.WebResourceRequest rq, android.webkit.WebResourceError er) {
+                if (rq != null && rq.isForMainFrame()) { status("⚠️ " + er.getDescription()); next("can't open " + host(rq.getUrl().toString())); }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, android.webkit.WebResourceRequest rq, android.webkit.WebResourceResponse r) {
+                if (rq != null && rq.isForMainFrame() && r.getStatusCode() >= 500) status("⚠️ HTTP " + r.getStatusCode() + " — tap ↻ or 🌐");
+            }
         });
-        web.setVisibility(View.GONE);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+
+        pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setPadding(dp(10), dp(6), dp(6), dp(6));
+        top.setBackgroundColor(CARD);
+        url = new TextView(this);
+        url.setTextColor(0xFFB8C2D3);
+        url.setTextSize(12);
+        url.setSingleLine(true);
+        top.addView(url, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(small("↻", v -> { filled = false; web.reload(); }));
+        top.addView(small("🌐", v -> next("switching site")));
+        top.addView(small("✕", v -> onBackPressed()));
+        pane.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        pane.addView(bar, new LinearLayout.LayoutParams(-1, dp(3)));
+        pane.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        pane.setVisibility(View.GONE);
+        root.addView(pane, new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildForm(), new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
@@ -138,9 +188,41 @@ public class QxLoginActivity extends Activity {
         if (!mail.contains("@") || pass.length() < 4) { Toast.makeText(this, "Enter your Quotex email and password", Toast.LENGTH_SHORT).show(); return; }
         filled = false;
         form.setVisibility(View.GONE);
-        web.setVisibility(View.VISIBLE);
-        Toast.makeText(this, "Logging in to Quotex… if it asks for a code, enter it on the page.", Toast.LENGTH_LONG).show();
-        web.loadUrl(LOGIN);
+        pane.setVisibility(View.VISIBLE);
+        Toast.makeText(this, "Opening Quotex… if it asks for a code, enter it on the page.", Toast.LENGTH_LONG).show();
+        hi = Math.max(0, java.util.Arrays.asList(QxJs.HOSTS).indexOf(Store.host(this)));
+        open();
+    }
+
+    void open() {
+        filled = false; loaded = false; final int my = ++gen;
+        String h = QxJs.HOSTS[hi % QxJs.HOSTS.length];
+        status("⏳ " + h);
+        web.loadUrl("https://" + h + "/en/sign-in");
+        ui.postDelayed(() -> { if (my == gen && !loaded && !done) next(h + " is not answering"); }, 25000);
+    }
+
+    void next(String why) {
+        if (done) return;
+        hi++;
+        if (hi >= QxJs.HOSTS.length * 2) { status("⚠️ Quotex didn't open — check your internet, then tap ↻"); return; }
+        Toast.makeText(this, "⚠️ " + why + " — trying " + QxJs.HOSTS[hi % QxJs.HOSTS.length], Toast.LENGTH_SHORT).show();
+        open();
+    }
+
+    void status(String t) { if (url != null) url.setText(t); }
+
+    static String host(String u) { try { return android.net.Uri.parse(u).getHost(); } catch (Exception e) { return u; } }
+
+    TextView small(String t, View.OnClickListener l) {
+        TextView b = new TextView(this);
+        b.setText(t);
+        b.setTextSize(17);
+        b.setTextColor(GOLD);
+        b.setGravity(Gravity.CENTER);
+        b.setOnClickListener(l);
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(36)));
+        return b;
     }
 
     void fill() {
@@ -163,6 +245,7 @@ public class QxLoginActivity extends Activity {
                     return;
                 }
                 done = true;
+                try { Store.setHost(QxLoginActivity.this, host(web.getUrl())); } catch (Exception ignored) { }
                 if (keep != null && keep.isChecked()) { Store.saveCred(QxLoginActivity.this, mail, pass); Store.setAuto(QxLoginActivity.this, true); }
                 pass = "";
                 Intent i = new Intent();
@@ -213,7 +296,7 @@ public class QxLoginActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.getVisibility() == View.VISIBLE && !done) { web.setVisibility(View.GONE); form.setVisibility(View.VISIBLE); return; }
+        if (pane.getVisibility() == View.VISIBLE && !done) { gen++; web.stopLoading(); pane.setVisibility(View.GONE); form.setVisibility(View.VISIBLE); return; }
         super.onBackPressed();
     }
 }

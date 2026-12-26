@@ -5,6 +5,7 @@ import org.json.JSONObject;
 /** The two page scripts used on Quotex's own site (on the phone): read the session key, fill the sign-in form. */
 final class QxJs {
     private QxJs() { }
+    static final String[] HOSTS = {"quotex.com", "qxbroker.com", "quotex.io"};   // official site + mirrors (some networks block one of them)
     static final String SIGN_IN = "https://quotex.com/en/sign-in";
     static final String TRADE = "https://quotex.com/en/trade";
 

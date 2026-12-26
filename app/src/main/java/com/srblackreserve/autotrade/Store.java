@@ -26,6 +26,9 @@ final class Store {
     static String tk(Context c) { return sp(c).getString("tk", ""); }
     static void setTk(Context c, String t) { if (t != null && t.length() >= 16) sp(c).edit().putString("tk", t).apply(); }
 
+    static String host(Context c) { return sp(c).getString("host", "quotex.com"); }
+    static void setHost(Context c, String h) { if (h != null && h.contains(".")) sp(c).edit().putString("host", h).apply(); }
+
     static boolean auto(Context c) { return sp(c).getBoolean("auto", true); }
     static void setAuto(Context c, boolean on) { sp(c).edit().putBoolean("auto", on).apply(); }
 
