@@ -137,6 +137,12 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String tk() { return Store.tk(MainActivity.this); }
+
+        @JavascriptInterface
+        public void clearTk() { Store.sp(MainActivity.this).edit().remove("tk").apply(); }
+
+        @JavascriptInterface
         public void saveTk(String t) { Store.setTk(MainActivity.this, t); RefreshJob.schedule(MainActivity.this); }
     }
 
@@ -156,5 +162,5 @@ public class MainActivity extends Activity {
         web.evaluateJavascript("(window.appBack&&window.appBack())?1:0", v -> { if (!"1".equals(v)) { if (web.canGoBack()) web.goBack(); else finish(); } });
     }
 
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    @Override protected void onPause() { web.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { } super.onPause(); }
 }
