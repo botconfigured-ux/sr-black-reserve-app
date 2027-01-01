@@ -1,0 +1,45 @@
+name: Build RESERVE PRO APK
+on:
+  push:
+    paths: ["rpro/**", ".github/workflows/build-rpro.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: rpro
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Build
+        run: gradle assembleRelease --no-daemon
+      - name: Sign release
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > ks.jks; else keytool -genkeypair -keystore ks.jks -storepass srapp123 -keypass srapp123 -alias sr -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=RESERVE PRO"; fi
+          $BT/zipalign -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks ks.jks --ks-pass pass:${KS_PASS:-srapp123} --ks-key-alias ${KS_ALIAS:-sr} --out RESERVE-PRO.apk aligned.apk
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESERVE-PRO-APK
+          path: rpro/RESERVE-PRO.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rpro-v1.0.${{ github.run_number }}
+          name: RESERVE PRO v1.0.${{ github.run_number }}
+          files: rpro/RESERVE-PRO.apk
