@@ -24,7 +24,7 @@ final class Store {
     static SharedPreferences sp(Context c) { return c.getApplicationContext().getSharedPreferences("sr", Context.MODE_PRIVATE); }
 
     static String tk(Context c) { return sp(c).getString("tk", ""); }
-    static void setTk(Context c, String t) { if (t != null && t.length() >= 16) sp(c).edit().putString("tk", t).apply(); }
+    static void setTk(Context c, String t) { if (t != null && t.length() >= 16) sp(c).edit().putString("tk", t).commit(); }
 
     static String host(Context c) { return sp(c).getString("host", "quotex.com"); }
     static void setHost(Context c, String h) { if (h != null && h.contains(".")) sp(c).edit().putString("host", h).apply(); }

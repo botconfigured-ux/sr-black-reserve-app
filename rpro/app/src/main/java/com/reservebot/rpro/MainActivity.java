@@ -31,11 +31,20 @@ public class MainActivity extends Activity {
     WebView web;
     boolean relogin = false, failed = false;
     int nid = 100;
+    boolean loaded = false;
+    String pendingQx = null;
+    long qxAt = 0;
     static final String OFFLINE = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#06080e;color:#eef1f8;font-family:sans-serif;text-align:center;padding:24px;box-sizing:border-box}b{font-size:20px;letter-spacing:2px;color:#f6dc7a}p{color:#8a93a8;font-size:14px;margin:12px 0 26px}button{border:0;border-radius:16px;padding:15px 34px;font-weight:800;letter-spacing:1px;background:linear-gradient(135deg,#b8901f,#d4af37,#f6dc7a);color:#1b1405}</style></head><body><div style='font-size:54px'>📡</div><b>RESERVE PRO</b><p>No connection to the server.<br>Check your internet and try again.</p><button onclick='Android.retry()'>TRY AGAIN</button></body></html>";
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
+            try { java.io.StringWriter sw = new java.io.StringWriter(); ex.printStackTrace(new java.io.PrintWriter(sw));
+                  Store.sp(this).edit().putString("crash", sw.toString()).commit(); } catch (Throwable ignored) { }
+            if (old != null) old.uncaughtException(th, ex);
+        });
         relogin = getIntent() != null && getIntent().getIntExtra("relogin", 0) == 1;
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3);
@@ -52,6 +61,8 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView v, String url) {
+                loaded = true;
+                if (pendingQx != null) { final String t = pendingQx; pendingQx = null; v.postDelayed(() -> v.evaluateJavascript("window.onQxToken&&window.onQxToken(" + JSONObject.quote(t) + ")", null), 2500); }
                 v.evaluateJavascript("(function(){try{return localStorage.getItem('srtk')||''}catch(e){return ''}})()", r -> {
                     String t = r == null ? "" : r.replace("\"", "");
                     if (t.length() >= 16) { Store.setTk(MainActivity.this, t); RefreshJob.schedule(MainActivity.this); }
@@ -75,7 +86,10 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "SRApp");
         web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
-        if (b != null) web.restoreState(b); else web.loadUrl(BASE + "/rpro?app=1");
+        String cr = Store.sp(this).getString("crash", "");
+        String q = "";
+        if (!cr.isEmpty()) { Store.sp(this).edit().remove("crash").commit(); try { q = "&crash=" + java.net.URLEncoder.encode(cr.length() > 1500 ? cr.substring(0, 1500) : cr, "UTF-8"); } catch (Exception ignored) { } }
+        web.loadUrl(BASE + "/rpro?app=1" + q);
     }
 
     @Override
@@ -88,7 +102,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        if (!Store.tk(this).isEmpty()) { RefreshJob.schedule(this); RefreshJob.now(this); }
+        if (!Store.tk(this).isEmpty()) { RefreshJob.schedule(this); if (System.currentTimeMillis() - qxAt > 120000) RefreshJob.now(this); }
     }
 
     @Override
@@ -151,8 +165,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(rq, res, data);
         if (rq == RQ_LOGIN && res == RESULT_OK && data != null) {
             String t = data.getStringExtra("t");
-            if (t != null && t.length() >= 20)
-                web.evaluateJavascript("window.onQxToken&&window.onQxToken(" + JSONObject.quote(t) + ")", null);
+            qxAt = System.currentTimeMillis();
+            if (t != null && t.length() >= 20) {
+                if (loaded && web != null) web.evaluateJavascript("window.onQxToken&&window.onQxToken(" + JSONObject.quote(t) + ")", null);
+                else pendingQx = t;
+            }
         }
     }
 
