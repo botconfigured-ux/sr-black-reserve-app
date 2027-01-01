@@ -62,12 +62,21 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView v, String url) {
                 loaded = true;
+                v.evaluateJavascript("window.onerror=function(m,s,l,c){try{new Image().src='/rpro?jserr='+encodeURIComponent(String(m)+' @'+l+':'+c)}catch(e){}};window.addEventListener('unhandledrejection',function(e){try{new Image().src='/rpro?jsrej='+encodeURIComponent(String(e.reason&&e.reason.message||e.reason))}catch(x){}});", null);
                 if (pendingQx != null) { final String t = pendingQx; pendingQx = null; v.postDelayed(() -> v.evaluateJavascript("window.onQxToken&&window.onQxToken(" + JSONObject.quote(t) + ")", null), 2500); }
                 v.evaluateJavascript("(function(){try{return localStorage.getItem('srtk')||''}catch(e){return ''}})()", r -> {
                     String t = r == null ? "" : r.replace("\"", "");
-                    if (t.length() >= 16) { Store.setTk(MainActivity.this, t); RefreshJob.schedule(MainActivity.this); }
+                    if (t.length() >= 16) { try { Store.setTk(MainActivity.this, t); RefreshJob.schedule(MainActivity.this); } catch (Throwable e) { rep("pf", e); } }
                     if (relogin && t.length() >= 16) { relogin = false; startActivityForResult(new Intent(MainActivity.this, QxLoginActivity.class), RQ_LOGIN); }
                 });
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                Store.sp(MainActivity.this).edit().putString("crash", "renderer gone crash=" + (d != null && d.didCrash())).commit();
+                try { ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); } catch (Throwable ignored) { }
+                recreate();
+                return true;
             }
 
             @Override
@@ -86,6 +95,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "SRApp");
         web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
+        if (Store.sp(this).getBoolean("alive", false) && Store.sp(this).getString("crash", "").isEmpty()) Store.sp(this).edit().putString("crash", "died without java crash (killed/native)").commit();
+        Store.sp(this).edit().putBoolean("alive", true).commit();
         String cr = Store.sp(this).getString("crash", "");
         String q = "";
         if (!cr.isEmpty()) { Store.sp(this).edit().remove("crash").commit(); try { q = "&crash=" + java.net.URLEncoder.encode(cr.length() > 1500 ? cr.substring(0, 1500) : cr, "UTF-8"); } catch (Exception ignored) { } }
@@ -102,7 +113,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        if (!Store.tk(this).isEmpty()) { RefreshJob.schedule(this); if (System.currentTimeMillis() - qxAt > 120000) RefreshJob.now(this); }
+        try { if (!Store.tk(this).isEmpty()) { RefreshJob.schedule(this); if (System.currentTimeMillis() - qxAt > 120000) RefreshJob.now(this); } } catch (Throwable e) { rep("resume", e); }
     }
 
     @Override
@@ -151,13 +162,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String tk() { return Store.tk(MainActivity.this); }
+        public String tk() { try { return Store.tk(MainActivity.this); } catch (Throwable e) { return ""; } }
 
         @JavascriptInterface
-        public void clearTk() { Store.sp(MainActivity.this).edit().remove("tk").apply(); }
+        public void clearTk() { try { Store.sp(MainActivity.this).edit().remove("tk").commit(); } catch (Throwable e) { } }
 
         @JavascriptInterface
-        public void saveTk(String t) { Store.setTk(MainActivity.this, t); RefreshJob.schedule(MainActivity.this); }
+        public void saveTk(String t) { try { Store.setTk(MainActivity.this, t); } catch (Throwable e) { rep("saveTk", e); } try { RefreshJob.schedule(MainActivity.this); } catch (Throwable e) { rep("schedule", e); } }
     }
 
     @Override
@@ -178,6 +189,11 @@ public class MainActivity extends Activity {
         if (failed) { super.onBackPressed(); return; }
         web.evaluateJavascript("(window.appBack&&window.appBack())?1:0", v -> { if (!"1".equals(v)) { if (web.canGoBack()) web.goBack(); else finish(); } });
     }
+
+    @Override protected void onStop() { try { Store.sp(this).edit().putBoolean("alive", false).commit(); } catch (Throwable ignored) { } super.onStop(); }
+    @Override protected void onStart() { super.onStart(); try { Store.sp(this).edit().putBoolean("alive", true).commit(); } catch (Throwable ignored) { } }
+
+    void rep(String w, Throwable e) { try { java.io.StringWriter sw = new java.io.StringWriter(); e.printStackTrace(new java.io.PrintWriter(sw)); Store.sp(this).edit().putString("crash", w + ": " + sw).commit(); } catch (Throwable ignored) { } }
 
     @Override protected void onPause() { web.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { } super.onPause(); }
 }
