@@ -1,7 +1,7 @@
 name: Build APK
 on:
   push:
-    paths-ignore: ["pro/**", ".github/workflows/build-pro.yml", "futures/**", ".github/workflows/build-futures.yml", "rpro/**", ".github/workflows/build-rpro.yml"]
+    paths-ignore: ["pro/**", ".github/workflows/build-pro.yml", "futures/**", ".github/workflows/build-futures.yml", "rpro/**", ".github/workflows/build-rpro.yml", "titan/**", ".github/workflows/build-titan.yml"]
   workflow_dispatch:
 jobs:
   build:
